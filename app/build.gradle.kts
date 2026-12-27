@@ -17,6 +17,16 @@ android {
         versionName = "1.0"
     }
 
+    // 빌드할 때마다 서명이 바뀌지 않도록 고정된 키로 서명해요 (덮어쓰기 설치 가능)
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
