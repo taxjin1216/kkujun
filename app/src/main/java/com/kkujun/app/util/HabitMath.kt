@@ -2,6 +2,7 @@ package com.kkujun.app.util
 
 import com.kkujun.app.data.CheckIn
 import com.kkujun.app.data.Habit
+import com.kkujun.app.ui.formatAmount
 
 /** 습관의 목표 유형(매일 / 주 N회 / N일마다)에 맞춰 연속 기록과 안내 문구를 계산해요. */
 object HabitMath {
@@ -13,8 +14,27 @@ object HabitMath {
         return Pair(done, skipped)
     }
 
-    fun streak(habit: Habit, checks: List<CheckIn>, today: Long): Int {
-        val (done, skipped) = split(checks)
+    /** 수치 목표가 있는 습관은 목표에 못 미친 기록을 '안 한 날'로 쳐요. */
+    fun meetsTarget(habit: Habit, check: CheckIn): Boolean {
+        if (habit.unit.isEmpty() || habit.targetValue == 0.0) return true
+        val amount = check.amount ?: return false
+        return if (habit.targetAtMost == 1) amount <= habit.targetValue else amount >= habit.targetValue
+    }
+
+    /** 완료로 인정되는 기록만 남겨요 (건너뛴 날은 그대로 둬요). */
+    fun counted(habit: Habit, checks: List<CheckIn>): List<CheckIn> {
+        if (habit.unit.isEmpty() || habit.targetValue == 0.0) return checks
+        return checks.filter { it.skipped || meetsTarget(habit, it) }
+    }
+
+    /** 예: "2000ml 이상" (목표가 없으면 빈 문자열) */
+    fun targetLabel(habit: Habit): String {
+        if (habit.unit.isEmpty() || habit.targetValue == 0.0) return ""
+        return "${formatAmount(habit.targetValue)}${habit.unit} ${if (habit.targetAtMost == 1) "이하" else "이상"}"
+    }
+
+    fun streak(habit: Habit, allChecks: List<CheckIn>, today: Long): Int {
+        val (done, skipped) = split(counted(habit, allChecks))
         return when (habit.goalType) {
             Streaks.WEEKLY -> Streaks.currentWeekly(done, skipped, today, habit.goalValue)
             Streaks.INTERVAL -> Streaks.currentInterval(done, today, habit.goalValue)
@@ -22,8 +42,8 @@ object HabitMath {
         }
     }
 
-    fun bestStreak(habit: Habit, checks: List<CheckIn>): Int {
-        val (done, skipped) = split(checks)
+    fun bestStreak(habit: Habit, allChecks: List<CheckIn>): Int {
+        val (done, skipped) = split(counted(habit, allChecks))
         return when (habit.goalType) {
             Streaks.WEEKLY -> Streaks.bestWeekly(done, skipped, habit.goalValue)
             Streaks.INTERVAL -> Streaks.bestInterval(done, habit.goalValue)
@@ -74,7 +94,8 @@ object HabitMath {
     fun timeText(minutes: Int): String = "%02d:%02d".format(minutes / 60, minutes % 60)
 
     /** 홈 카드의 작은 글씨 */
-    fun subtitle(habit: Habit, checks: List<CheckIn>, today: Long): String {
+    fun subtitle(habit: Habit, allChecks: List<CheckIn>, today: Long): String {
+        val checks = counted(habit, allChecks)
         val (done, skipped) = split(checks)
         val streak = streak(habit, checks, today)
         val streakText = if (streak > 0) "🔥 ${streak}${streakUnit(habit)} 연속" else null
@@ -106,8 +127,8 @@ object HabitMath {
     }
 
     /** 알림을 울려야 하는지: 이미 했거나 오늘 할 필요가 없으면 울리지 않아요. */
-    fun shouldRemind(habit: Habit, checks: List<CheckIn>, today: Long): Boolean {
-        val (done, skipped) = split(checks)
+    fun shouldRemind(habit: Habit, allChecks: List<CheckIn>, today: Long): Boolean {
+        val (done, skipped) = split(counted(habit, allChecks))
         if (!isActive(habit, today)) return false
         if (today in done || today in skipped) return false
         return when (habit.goalType) {

@@ -71,7 +71,7 @@ private fun summarize(
     val byHabit = inMonth.groupBy { it.habitId }
 
     val stats = habits.map { habit ->
-        val checks = byHabit[habit.id].orEmpty()
+        val checks = HabitMath.counted(habit, byHabit[habit.id].orEmpty())
         val done = checks.count { !it.skipped && it.epochDay <= lastDay }
         val skipped = checks.count { it.skipped && it.epochDay <= lastDay }
         val from = maxOf(monthStart, habit.createdEpochDay, habit.startEpochDay)
@@ -88,8 +88,11 @@ private fun summarize(
         HabitStat(habit, done, target)
     }
 
+    val countedInMonth = habits.flatMap { habit ->
+        HabitMath.counted(habit, byHabit[habit.id].orEmpty())
+    }
     val dailyDone = (monthStart..monthEnd).map { day ->
-        inMonth.count { it.epochDay == day && !it.skipped }
+        countedInMonth.count { it.epochDay == day && !it.skipped }
     }
 
     val moods = inMonth.filter { it.mood in 1..5 }.map { it.mood }

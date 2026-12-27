@@ -73,7 +73,7 @@ class HabitWidget : GlanceAppWidget() {
 
         val rows = habits.map { habit ->
             val checks = byHabit[habit.id].orEmpty()
-            val (done, skipped) = HabitMath.split(checks)
+            val (done, skipped) = HabitMath.split(HabitMath.counted(habit, checks))
             WidgetItem(
                 id = habit.id,
                 emoji = habit.emoji,

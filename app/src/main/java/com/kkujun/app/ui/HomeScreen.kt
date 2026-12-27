@@ -55,12 +55,15 @@ fun HomeScreen(
         habits.map { habit ->
             val checks = byHabit[habit.id].orEmpty()
             val todayCheck = checks.firstOrNull { it.epochDay == today }
+            val todayCounted = todayCheck != null && !todayCheck.skipped &&
+                HabitMath.meetsTarget(habit, todayCheck)
             HomeRow(
                 habit = habit,
                 status = when {
                     todayCheck == null -> 0
                     todayCheck.skipped -> 2
-                    else -> 1
+                    todayCounted -> 1
+                    else -> 0
                 },
                 subtitle = rowSubtitle(habit, checks, todayCheck, today)
             )
@@ -220,8 +223,12 @@ private fun rowSubtitle(
         return "기간 종료 (${shortDay(habit.startEpochDay)} ~ ${shortDay(habit.endEpochDay)}) · ${total}회 달성"
     }
     val amount = todayCheck?.amount
+    val target = HabitMath.targetLabel(habit)
     val prefix = if (amount != null && todayCheck?.skipped != true) {
-        "오늘 ${formatAmount(amount)}${habit.unit} · "
+        "오늘 ${formatAmount(amount)}${habit.unit}" +
+            (if (target.isNotEmpty()) " (목표 $target)" else "") + " · "
+    } else if (target.isNotEmpty()) {
+        "목표 $target · "
     } else {
         ""
     }

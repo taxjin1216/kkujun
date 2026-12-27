@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.kkujun.app.data.CheckIn
 import com.kkujun.app.data.Habit
 import com.kkujun.app.util.HabitMath
+import com.kkujun.app.util.HabitScore
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -60,12 +61,13 @@ fun DetailScreen(
     onDay: (Long) -> Unit
 ) {
     val color = habitColor(habit.colorIndex)
-    val split = remember(checkIns) { HabitMath.split(checkIns) }
+    val split = remember(checkIns, habit) { HabitMath.split(HabitMath.counted(habit, checkIns)) }
     val done = split.first
     val skipped = split.second
     val current = remember(checkIns, today, habit) { HabitMath.streak(habit, checkIns, today) }
     val best = remember(checkIns, habit) { HabitMath.bestStreak(habit, checkIns) }
     val unit = HabitMath.streakUnit(habit)
+    val scorePoints = remember(checkIns, habit, today) { HabitScore.series(habit, checkIns, today) }
 
     val thisMonth = YearMonth.from(LocalDate.ofEpochDay(today))
     var month by remember { mutableStateOf(thisMonth) }
@@ -145,6 +147,7 @@ fun DetailScreen(
                     StatBox("현재 연속", "${current}${unit}", Modifier.weight(1f))
                     StatBox("최고 연속", "${best}${unit}", Modifier.weight(1f))
                     StatBox("총 달성", "${done.size}회", Modifier.weight(1f))
+                    StatBox("점수", "${(HabitScore.current(scorePoints) * 100).toInt()}%", Modifier.weight(1f))
                 }
             }
 
@@ -157,6 +160,15 @@ fun DetailScreen(
                         color = color
                     )
                 }
+            }
+
+            item {
+                TrendCard(
+                    habit = habit,
+                    checkIns = checkIns,
+                    today = today,
+                    color = color
+                )
             }
 
             item {
@@ -478,7 +490,8 @@ private fun AmountCard(
                 AmountChart(
                     points = points,
                     daysInMonth = month.lengthOfMonth(),
-                    color = color
+                    color = color,
+                    target = habit.targetValue.takeIf { it != 0.0 }
                 )
             }
         }
@@ -498,15 +511,23 @@ private fun AmountStat(label: String, value: String, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun AmountChart(points: List<Pair<Int, Double>>, daysInMonth: Int, color: Color) {
+private fun AmountChart(
+    points: List<Pair<Int, Double>>,
+    daysInMonth: Int,
+    color: Color,
+    target: Double?
+) {
+    val targetColor = MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
     val grid = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
     val ink = inkColor()
     val values = points.map { it.second }
     val minV = values.min()
     val maxV = values.max()
-    val pad = if (maxV - minV < 1e-9) 1.0 else (maxV - minV) * 0.15
-    val lo = minV - pad
-    val hi = maxV + pad
+    val loBase = if (target != null) minOf(minV, target) else minV
+    val hiBase = if (target != null) maxOf(maxV, target) else maxV
+    val pad = if (hiBase - loBase < 1e-9) 1.0 else (hiBase - loBase) * 0.15
+    val lo = loBase - pad
+    val hi = hiBase + pad
 
     Column {
         Canvas(
@@ -523,6 +544,11 @@ private fun AmountChart(points: List<Pair<Int, Double>>, daysInMonth: Int, color
             fun xOf(day: Int): Float =
                 if (daysInMonth <= 1) w / 2f else w * (day - 1) / (daysInMonth - 1).toFloat()
             fun yOf(v: Double): Float = (h * (1.0 - (v - lo) / (hi - lo))).toFloat()
+
+            if (target != null) {
+                val ty = yOf(target)
+                drawLine(targetColor, Offset(0f, ty), Offset(w, ty), strokeWidth = 1.5.dp.toPx())
+            }
 
             val path = Path()
             points.forEachIndexed { index, point ->

@@ -88,6 +88,12 @@ fun HabitDialog(
     var timeOfDay by remember { mutableIntStateOf(habit?.timeOfDay ?: 0) }
     var trackNumber by remember { mutableStateOf(habit?.unit?.isNotEmpty() ?: false) }
     var unit by remember { mutableStateOf(habit?.unit ?: "") }
+    var targetText by remember {
+        mutableStateOf(
+            habit?.targetValue?.takeIf { it != 0.0 }?.let { formatAmount(it) } ?: ""
+        )
+    }
+    var targetAtMost by remember { mutableIntStateOf(habit?.targetAtMost ?: 0) }
     val todayDay = remember { LocalDate.now().toEpochDay() }
     var usePeriod by remember { mutableStateOf(habit?.let { HabitMath.hasPeriod(it) } ?: false) }
     var startDay by remember {
@@ -272,6 +278,37 @@ fun HabitDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    OutlinedTextField(
+                        value = targetText,
+                        onValueChange = { text ->
+                            if (text.length <= 10 && text.all { it.isDigit() || it == '.' || it == ',' }) {
+                                targetText = text
+                            }
+                        },
+                        label = { Text("목표값 (선택)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (targetText.isNotBlank()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = targetAtMost == 0,
+                                onClick = { targetAtMost = 0 },
+                                label = { Text("이상이면 달성") }
+                            )
+                            FilterChip(
+                                selected = targetAtMost == 1,
+                                onClick = { targetAtMost = 1 },
+                                label = { Text("이하면 달성") }
+                            )
+                        }
+                        Text(
+                            "목표에 못 미친 기록은 값은 남지만 완료로 치지 않아요.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -369,7 +406,13 @@ fun HabitDialog(
                             unit = if (trackNumber) unit.trim().ifEmpty { "회" } else "",
                             timeOfDay = timeOfDay,
                             startEpochDay = if (usePeriod) startDay else 0L,
-                            endEpochDay = if (usePeriod) endDay else 0L
+                            endEpochDay = if (usePeriod) endDay else 0L,
+                            targetValue = if (trackNumber) {
+                                targetText.replace(',', '.').toDoubleOrNull() ?: 0.0
+                            } else {
+                                0.0
+                            },
+                            targetAtMost = if (trackNumber) targetAtMost else 0
                         )
                     )
                 }
@@ -521,6 +564,10 @@ fun CheckInDialog(
                             }
                         },
                         label = { Text("수치 (${habit.unit})") },
+                        supportingText = {
+                            val target = HabitMath.targetLabel(habit)
+                            if (target.isNotEmpty()) Text("목표: $target")
+                        },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()

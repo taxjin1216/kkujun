@@ -44,7 +44,11 @@ data class Habit(
     /** 기간 습관의 시작일(0이면 제한 없음) */
     @ColumnInfo(defaultValue = "0") val startEpochDay: Long = 0,
     /** 기간 습관의 종료일(0이면 제한 없음) */
-    @ColumnInfo(defaultValue = "0") val endEpochDay: Long = 0
+    @ColumnInfo(defaultValue = "0") val endEpochDay: Long = 0,
+    /** 수치 기록 습관의 목표값 (0이면 목표 없음: 값만 적어도 완료) */
+    @ColumnInfo(defaultValue = "0") val targetValue: Double = 0.0,
+    /** 0 = 목표값 이상이면 달성, 1 = 목표값 이하면 달성 */
+    @ColumnInfo(defaultValue = "0") val targetAtMost: Int = 0
 )
 
 /** 하루치 체크인 기록. 습관 + 날짜 조합은 하나만 존재해요. */
@@ -130,7 +134,14 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-@Database(entities = [Habit::class, CheckIn::class], version = 3, exportSchema = false)
+private val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE habits ADD COLUMN targetValue REAL NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE habits ADD COLUMN targetAtMost INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+@Database(entities = [Habit::class, CheckIn::class], version = 4, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): HabitDao
 
@@ -145,7 +156,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "kkujun.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

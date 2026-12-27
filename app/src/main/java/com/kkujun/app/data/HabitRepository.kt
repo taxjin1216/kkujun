@@ -26,7 +26,9 @@ data class HabitForm(
     val unit: String = "",
     val timeOfDay: Int = 0,
     val startEpochDay: Long = 0,
-    val endEpochDay: Long = 0
+    val endEpochDay: Long = 0,
+    val targetValue: Double = 0.0,
+    val targetAtMost: Int = 0
 )
 
 fun Habit.withForm(form: HabitForm): Habit = copy(
@@ -41,7 +43,9 @@ fun Habit.withForm(form: HabitForm): Habit = copy(
     unit = form.unit,
     timeOfDay = form.timeOfDay,
     startEpochDay = form.startEpochDay,
-    endEpochDay = form.endEpochDay
+    endEpochDay = form.endEpochDay,
+    targetValue = form.targetValue,
+    targetAtMost = form.targetAtMost
 )
 
 class HabitRepository(db: AppDatabase) {
@@ -68,7 +72,9 @@ class HabitRepository(db: AppDatabase) {
                 unit = form.unit,
                 timeOfDay = form.timeOfDay,
                 startEpochDay = form.startEpochDay,
-                endEpochDay = form.endEpochDay
+                endEpochDay = form.endEpochDay,
+                targetValue = form.targetValue,
+                targetAtMost = form.targetAtMost
             )
         )
     }

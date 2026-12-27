@@ -48,6 +48,8 @@ class BackupManager(private val db: AppDatabase) {
                         .put("timeOfDay", h.timeOfDay)
                         .put("startEpochDay", h.startEpochDay)
                         .put("endEpochDay", h.endEpochDay)
+                        .put("targetValue", h.targetValue)
+                        .put("targetAtMost", h.targetAtMost)
                 )
             }
 
@@ -69,7 +71,7 @@ class BackupManager(private val db: AppDatabase) {
 
             val root = JSONObject()
                 .put("app", "kkujun")
-                .put("version", 3)
+                .put("version", 4)
                 .put("habits", habitArray)
                 .put("checkIns", checkArray)
 
@@ -152,7 +154,9 @@ class BackupManager(private val db: AppDatabase) {
                             unit = o.optString("unit", ""),
                             timeOfDay = o.optInt("timeOfDay", 0),
                             startEpochDay = o.optLong("startEpochDay", 0L),
-                            endEpochDay = o.optLong("endEpochDay", 0L)
+                            endEpochDay = o.optLong("endEpochDay", 0L),
+                            targetValue = o.optDouble("targetValue", 0.0),
+                            targetAtMost = o.optInt("targetAtMost", 0)
                         )
                     )
                     idMap[o.getLong("id")] = newId
