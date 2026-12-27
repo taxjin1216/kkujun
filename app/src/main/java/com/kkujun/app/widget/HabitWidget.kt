@@ -22,6 +22,7 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.update
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
@@ -54,8 +55,12 @@ private data class WidgetItem(
     val status: Int,
     val streak: Int,
     val unit: String,
-    val colorIndex: Int
+    val colorIndex: Int,
+    /** 수치 기록 습관은 값을 입력해야 해서 앱을 열어요 */
+    val needsApp: Boolean
 )
+
+private const val MaxRows = 8
 
 private val HabitIdKey = ActionParameters.Key<Long>("habitId")
 
@@ -81,7 +86,8 @@ class HabitWidget : GlanceAppWidget() {
                 },
                 streak = HabitMath.streak(habit, checks, today),
                 unit = HabitMath.streakUnit(habit),
-                colorIndex = habit.colorIndex
+                colorIndex = habit.colorIndex,
+                needsApp = habit.unit.isNotEmpty()
             )
         }
 
@@ -103,6 +109,7 @@ class ToggleHabitAction : ActionCallback {
         val habitId = parameters[HabitIdKey] ?: return
         val repo = HabitRepository(AppDatabase.get(context))
         repo.quickToggle(habitId, LocalDate.now().toEpochDay())
+        HabitWidget().update(context, glanceId)
         HabitWidget().updateAll(context)
     }
 }
@@ -151,9 +158,16 @@ private fun WidgetContent(rows: List<WidgetItem>) {
                 style = TextStyle(color = subColor, fontSize = 13.sp)
             )
         } else {
-            LazyColumn(modifier = GlanceModifier.defaultWeight()) {
-                items(rows) { item ->
+            // 목록(LazyColumn) 안의 클릭은 일부 기기에서 반응하지 않아서 일반 세로 배치로 그려요.
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                rows.take(MaxRows).forEach { item ->
                     HabitRow(item, textColor, subColor)
+                }
+                if (rows.size > MaxRows) {
+                    Text(
+                        text = "+${rows.size - MaxRows}개 더 있어요 (앱에서 확인)",
+                        style = TextStyle(color = subColor, fontSize = 12.sp)
+                    )
                 }
             }
         }
@@ -204,9 +218,13 @@ private fun HabitRow(item: WidgetItem, textColor: ColorProvider, subColor: Color
                 .cornerRadius(3.dp)
                 .background(boxColor)
                 .clickable(
-                    actionRunCallback<ToggleHabitAction>(
-                        actionParametersOf(HabitIdKey to item.id)
-                    )
+                    if (item.needsApp) {
+                        actionStartActivity(Intent(LocalContext.current, MainActivity::class.java))
+                    } else {
+                        actionRunCallback<ToggleHabitAction>(
+                            actionParametersOf(HabitIdKey to item.id)
+                        )
+                    }
                 ),
             contentAlignment = Alignment.Center
         ) {
