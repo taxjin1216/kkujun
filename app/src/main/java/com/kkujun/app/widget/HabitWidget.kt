@@ -15,6 +15,9 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.LocalContext
+import androidx.glance.unit.ColorProvider
+import android.content.Intent
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
@@ -122,7 +125,7 @@ private fun WidgetContent(rows: List<WidgetItem>) {
         Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
-                .clickable(actionStartActivity<MainActivity>()),
+                .clickable(actionStartActivity(Intent(LocalContext.current, MainActivity::class.java))),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
