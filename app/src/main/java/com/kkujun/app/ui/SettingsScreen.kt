@@ -1,0 +1,104 @@
+package com.kkujun.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun SettingsScreen(
+    contentPadding: PaddingValues,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onExportCsv: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 12.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(
+                "설정",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+            )
+        }
+
+        item {
+            PixelCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("백업", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "습관, 기록, 사진을 파일 하나(zip)로 저장해요. 폰을 바꾸거나 앱을 지우기 전에 꼭 저장해 두세요. " +
+                            "저장한 파일은 구글 드라이브나 카카오톡 '나와의 채팅'에 보관하면 안전해요.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(onClick = onExportBackup, modifier = Modifier.fillMaxWidth()) {
+                        Text("백업 파일 저장")
+                    }
+                    OutlinedButton(onClick = onImportBackup, modifier = Modifier.fillMaxWidth()) {
+                        Text("백업 파일에서 복원")
+                    }
+                }
+            }
+        }
+
+        item {
+            PixelCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("CSV로 내보내기", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "모든 체크인 기록을 엑셀에서 열 수 있는 표로 저장해요. (보기용이라 다시 불러오지는 못해요)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(onClick = onExportCsv, modifier = Modifier.fillMaxWidth()) {
+                        Text("CSV 저장")
+                    }
+                }
+            }
+        }
+
+        item {
+            PixelCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("알림 안내", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "알림은 습관을 편집해서 시간을 정하면 켜져요. 이미 체크한 날에는 울리지 않고, " +
+                            "알림에서 바로 '완료'를 누를 수도 있어요. 절전 모드에서는 몇 분 늦게 울릴 수 있어요.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,189 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.kkujun.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.kkujun.app.data.CheckIn
+import com.kkujun.app.data.Habit
+import com.kkujun.app.util.HabitMath
+
+private data class HomeRow(val habit: Habit, val status: Int, val subtitle: String)
+
+@Composable
+fun HomeScreen(
+    habits: List<Habit>,
+    checkIns: List<CheckIn>,
+    today: Long,
+    contentPadding: PaddingValues,
+    onOpen: (Habit) -> Unit,
+    onToggle: (Habit) -> Unit
+) {
+    val rows = remember(habits, checkIns, today) {
+        val byHabit = checkIns.groupBy { it.habitId }
+        habits.map { habit ->
+            val checks = byHabit[habit.id].orEmpty()
+            val todayCheck = checks.firstOrNull { it.epochDay == today }
+            HomeRow(
+                habit = habit,
+                status = when {
+                    todayCheck == null -> 0
+                    todayCheck.skipped -> 2
+                    else -> 1
+                },
+                subtitle = HabitMath.subtitle(habit, checks, today)
+            )
+        }
+    }
+
+    val categories = remember(habits) {
+        habits.map { it.category }.filter { it.isNotBlank() }.distinct()
+    }
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeFilter = filter?.takeIf { it in categories }
+    val visible = rows.filter { activeFilter == null || it.habit.category == activeFilter }
+
+    val doneCount = visible.count { it.status == 1 }
+    val target = visible.count { it.status != 2 }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 12.dp,
+            bottom = contentPadding.calculateBottomPadding() + 88.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
+                Text(
+                    formatDay(today),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                if (visible.isNotEmpty()) {
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        if (target == 0) "오늘은 모두 쉬어가는 날이에요" else "$doneCount / $target 완료",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    LinearProgressIndicator(
+                        progress = { if (target == 0) 1f else doneCount.toFloat() / target },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        if (categories.isNotEmpty()) {
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = activeFilter == null,
+                            onClick = { filter = null },
+                            label = { Text("전체") }
+                        )
+                    }
+                    items(categories) { category ->
+                        FilterChip(
+                            selected = activeFilter == category,
+                            onClick = { filter = category },
+                            label = { Text(category) }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (rows.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 80.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "아직 습관이 없어요.\n아래의 ＋ 버튼으로 첫 습관을 추가해 보세요.",
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        items(visible, key = { it.habit.id }) { row ->
+            HabitCard(
+                row = row,
+                onOpen = { onOpen(row.habit) },
+                onToggle = { onToggle(row.habit) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun HabitCard(row: HomeRow, onOpen: () -> Unit, onToggle: () -> Unit) {
+    val color = habitColor(row.habit.colorIndex)
+    PixelCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onOpen
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HabitAvatar(emoji = row.habit.emoji, color = color)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    row.habit.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    row.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            CheckButton(status = row.status, color = color, onClick = onToggle)
+        }
+    }
+}

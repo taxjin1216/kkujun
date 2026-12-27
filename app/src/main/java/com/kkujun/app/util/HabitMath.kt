@@ -1,0 +1,95 @@
+package com.kkujun.app.util
+
+import com.kkujun.app.data.CheckIn
+import com.kkujun.app.data.Habit
+
+/** 습관의 목표 유형(매일 / 주 N회 / N일마다)에 맞춰 연속 기록과 안내 문구를 계산해요. */
+object HabitMath {
+
+    /** 체크인 목록을 (완료한 날, 건너뛴 날)로 나눠요. */
+    fun split(checks: List<CheckIn>): Pair<Set<Long>, Set<Long>> {
+        val done = checks.filter { !it.skipped }.map { it.epochDay }.toSet()
+        val skipped = checks.filter { it.skipped }.map { it.epochDay }.toSet()
+        return Pair(done, skipped)
+    }
+
+    fun streak(habit: Habit, checks: List<CheckIn>, today: Long): Int {
+        val (done, skipped) = split(checks)
+        return when (habit.goalType) {
+            Streaks.WEEKLY -> Streaks.currentWeekly(done, skipped, today, habit.goalValue)
+            Streaks.INTERVAL -> Streaks.currentInterval(done, today, habit.goalValue)
+            else -> Streaks.current(done, skipped, today)
+        }
+    }
+
+    fun bestStreak(habit: Habit, checks: List<CheckIn>): Int {
+        val (done, skipped) = split(checks)
+        return when (habit.goalType) {
+            Streaks.WEEKLY -> Streaks.bestWeekly(done, skipped, habit.goalValue)
+            Streaks.INTERVAL -> Streaks.bestInterval(done, habit.goalValue)
+            else -> Streaks.best(done, skipped)
+        }
+    }
+
+    /** 연속 기록의 단위: 매일 = 일, 주 N회 = 주, N일마다 = 회 */
+    fun streakUnit(habit: Habit): String = when (habit.goalType) {
+        Streaks.WEEKLY -> "주"
+        Streaks.INTERVAL -> "회"
+        else -> "일"
+    }
+
+    fun goalLabel(habit: Habit): String = when (habit.goalType) {
+        Streaks.WEEKLY -> "주 ${habit.goalValue}회"
+        Streaks.INTERVAL -> "${habit.goalValue}일마다"
+        else -> "매일"
+    }
+
+    fun timeText(minutes: Int): String = "%02d:%02d".format(minutes / 60, minutes % 60)
+
+    /** 홈 카드의 작은 글씨 */
+    fun subtitle(habit: Habit, checks: List<CheckIn>, today: Long): String {
+        val (done, skipped) = split(checks)
+        val streak = streak(habit, checks, today)
+        val streakText = if (streak > 0) "🔥 ${streak}${streakUnit(habit)} 연속" else null
+
+        return when (habit.goalType) {
+            Streaks.WEEKLY -> {
+                val start = Streaks.weekStart(today)
+                val thisWeek = (start until start + 7).count { it in done }
+                val base = "이번 주 $thisWeek/${habit.goalValue}"
+                if (streakText != null) "$base · $streakText" else base
+            }
+            Streaks.INTERVAL -> {
+                val n = habit.goalValue
+                val last = done.filter { it <= today }.maxOrNull()
+                val base = if (last == null) {
+                    "${n}일마다 · 오늘 시작해 봐요"
+                } else {
+                    val remain = n - (today - last).toInt()
+                    when {
+                        remain > 0 -> "${n}일마다 · 다음까지 ${remain}일"
+                        remain == 0 -> "${n}일마다 · 오늘이 마감이에요"
+                        else -> "${n}일마다 · ${-remain}일 지났어요"
+                    }
+                }
+                if (streakText != null) "$base · $streakText" else base
+            }
+            else -> streakText ?: "오늘 시작해 봐요"
+        }
+    }
+
+    /** 알림을 울려야 하는지: 이미 했거나 오늘 할 필요가 없으면 울리지 않아요. */
+    fun shouldRemind(habit: Habit, checks: List<CheckIn>, today: Long): Boolean {
+        val (done, skipped) = split(checks)
+        if (today in done || today in skipped) return false
+        return when (habit.goalType) {
+            Streaks.WEEKLY ->
+                Streaks.weekCount(done, skipped, Streaks.weekStart(today)) < habit.goalValue
+            Streaks.INTERVAL -> {
+                val last = done.filter { it <= today }.maxOrNull()
+                last == null || today - last >= habit.goalValue
+            }
+            else -> true
+        }
+    }
+}
