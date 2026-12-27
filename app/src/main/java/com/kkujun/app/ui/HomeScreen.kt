@@ -21,6 +21,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kkujun.app.data.CheckIn
 import com.kkujun.app.data.Habit
+import java.time.LocalDate
 import com.kkujun.app.util.HabitMath
 
 private data class HomeRow(val habit: Habit, val status: Int, val subtitle: String)
@@ -60,7 +62,7 @@ fun HomeScreen(
                     todayCheck.skipped -> 2
                     else -> 1
                 },
-                subtitle = HabitMath.subtitle(habit, checks, today)
+                subtitle = rowSubtitle(habit, checks, todayCheck, today)
             )
         }
     }
@@ -70,7 +72,11 @@ fun HomeScreen(
     }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     val activeFilter = filter?.takeIf { it in categories }
-    val visible = rows.filter { activeFilter == null || it.habit.category == activeFilter }
+    val inCategory = rows.filter { activeFilter == null || it.habit.category == activeFilter }
+    val visible = inCategory.filter { HabitMath.isActive(it.habit, today) }
+    val inactive = inCategory.filter { !HabitMath.isActive(it.habit, today) }
+    var showInactive by rememberSaveable { mutableStateOf(false) }
+    val useGroups = visible.any { it.habit.timeOfDay != 0 }
 
     val doneCount = visible.count { it.status == 1 }
     val target = visible.count { it.status != 2 }
@@ -146,14 +152,80 @@ fun HomeScreen(
             }
         }
 
-        items(visible, key = { it.habit.id }) { row ->
-            HabitCard(
-                row = row,
-                onOpen = { onOpen(row.habit) },
-                onToggle = { onToggle(row.habit) }
-            )
+        if (useGroups) {
+            for (time in listOf(1, 2, 3, 0)) {
+                val groupRows = visible.filter { it.habit.timeOfDay == time }
+                if (groupRows.isEmpty()) continue
+                item(key = "time-$time") {
+                    Text(
+                        HabitMath.timeOfDayLabel(time),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+                    )
+                }
+                items(groupRows, key = { it.habit.id }) { row ->
+                    HabitCard(
+                        row = row,
+                        onOpen = { onOpen(row.habit) },
+                        onToggle = { onToggle(row.habit) }
+                    )
+                }
+            }
+        } else {
+            items(visible, key = { it.habit.id }) { row ->
+                HabitCard(
+                    row = row,
+                    onOpen = { onOpen(row.habit) },
+                    onToggle = { onToggle(row.habit) }
+                )
+            }
+        }
+
+        if (inactive.isNotEmpty()) {
+            item(key = "inactive-toggle") {
+                TextButton(onClick = { showInactive = !showInactive }) {
+                    Text("종료·예정 습관 ${inactive.size}개 ${if (showInactive) "▲" else "▼"}")
+                }
+            }
+            if (showInactive) {
+                items(inactive, key = { it.habit.id }) { row ->
+                    HabitCard(
+                        row = row,
+                        onOpen = { onOpen(row.habit) },
+                        onToggle = { onToggle(row.habit) }
+                    )
+                }
+            }
         }
     }
+}
+
+private fun shortDay(epochDay: Long): String {
+    val d = LocalDate.ofEpochDay(epochDay)
+    return "${d.monthValue}/${d.dayOfMonth}"
+}
+
+private fun rowSubtitle(
+    habit: Habit,
+    checks: List<CheckIn>,
+    todayCheck: CheckIn?,
+    today: Long
+): String {
+    if (HabitMath.isUpcoming(habit, today)) {
+        return "예정 · ${shortDay(habit.startEpochDay)} 시작"
+    }
+    if (HabitMath.isEnded(habit, today)) {
+        val total = checks.count { !it.skipped && it.epochDay in habit.startEpochDay..habit.endEpochDay }
+        return "기간 종료 (${shortDay(habit.startEpochDay)} ~ ${shortDay(habit.endEpochDay)}) · ${total}회 달성"
+    }
+    val amount = todayCheck?.amount
+    val prefix = if (amount != null && todayCheck?.skipped != true) {
+        "오늘 ${formatAmount(amount)}${habit.unit} · "
+    } else {
+        ""
+    }
+    return prefix + HabitMath.subtitle(habit, checks, today) + HabitMath.periodSuffix(habit, today)
 }
 
 @Composable

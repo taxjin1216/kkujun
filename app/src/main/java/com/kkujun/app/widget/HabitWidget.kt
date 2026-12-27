@@ -64,7 +64,7 @@ class HabitWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val dao = AppDatabase.get(context).dao()
         val today = LocalDate.now().toEpochDay()
-        val habits = dao.getHabits()
+        val habits = dao.getHabits().filter { HabitMath.isActive(it, today) }
         val byHabit = dao.getAllCheckIns().groupBy { it.habitId }
 
         val rows = habits.map { habit ->

@@ -177,3 +177,9 @@ fun rememberPhoto(path: String?, maxSide: Int = 800): State<ImageBitmap?> =
             }
         }
     }
+
+/** 수치를 보기 좋게: 72.0 -> "72", 72.55 -> "72.55" */
+fun formatAmount(value: Double): String {
+    val rounded = Math.round(value * 100.0) / 100.0
+    return if (rounded == Math.floor(rounded)) rounded.toLong().toString() else rounded.toString()
+}

@@ -44,6 +44,33 @@ object HabitMath {
         else -> "매일"
     }
 
+    /** 시간대 이름 (0 = 언제든, 1 = 아침, 2 = 점심, 3 = 저녁) */
+    fun timeOfDayLabel(value: Int): String = when (value) {
+        1 -> "☀️ 아침"
+        2 -> "🌤️ 점심"
+        3 -> "🌙 저녁"
+        else -> "🕒 언제든"
+    }
+
+    fun hasPeriod(habit: Habit): Boolean = habit.startEpochDay != 0L || habit.endEpochDay != 0L
+
+    fun isEnded(habit: Habit, today: Long): Boolean =
+        habit.endEpochDay != 0L && today > habit.endEpochDay
+
+    fun isUpcoming(habit: Habit, today: Long): Boolean =
+        habit.startEpochDay != 0L && today < habit.startEpochDay
+
+    /** 오늘 해야 하는 습관인지 (기간이 끝났거나 아직 시작 전이면 false) */
+    fun isActive(habit: Habit, today: Long): Boolean =
+        !isEnded(habit, today) && !isUpcoming(habit, today)
+
+    /** 기간 습관의 남은 날 안내. 기간이 없으면 빈 문자열 */
+    fun periodSuffix(habit: Habit, today: Long): String {
+        if (habit.endEpochDay == 0L || !isActive(habit, today)) return ""
+        val remain = habit.endEpochDay - today
+        return if (remain == 0L) " · 오늘이 마지막 날" else " · D-$remain"
+    }
+
     fun timeText(minutes: Int): String = "%02d:%02d".format(minutes / 60, minutes % 60)
 
     /** 홈 카드의 작은 글씨 */
@@ -81,6 +108,7 @@ object HabitMath {
     /** 알림을 울려야 하는지: 이미 했거나 오늘 할 필요가 없으면 울리지 않아요. */
     fun shouldRemind(habit: Habit, checks: List<CheckIn>, today: Long): Boolean {
         val (done, skipped) = split(checks)
+        if (!isActive(habit, today)) return false
         if (today in done || today in skipped) return false
         return when (habit.goalType) {
             Streaks.WEEKLY ->

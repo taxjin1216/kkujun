@@ -44,6 +44,10 @@ class BackupManager(private val db: AppDatabase) {
                         .put("negative", h.negative)
                         .put("category", h.category)
                         .put("reminderMinutes", h.reminderMinutes)
+                        .put("unit", h.unit)
+                        .put("timeOfDay", h.timeOfDay)
+                        .put("startEpochDay", h.startEpochDay)
+                        .put("endEpochDay", h.endEpochDay)
                 )
             }
 
@@ -55,6 +59,7 @@ class BackupManager(private val db: AppDatabase) {
                     .put("skipped", c.skipped)
                     .put("note", c.note)
                     .put("mood", c.mood)
+                if (c.amount != null) obj.put("amount", c.amount)
                 val path = c.photoPath
                 if (path != null && File(path).exists()) {
                     obj.put("photo", "photos/${File(path).name}")
@@ -64,7 +69,7 @@ class BackupManager(private val db: AppDatabase) {
 
             val root = JSONObject()
                 .put("app", "kkujun")
-                .put("version", 2)
+                .put("version", 3)
                 .put("habits", habitArray)
                 .put("checkIns", checkArray)
 
@@ -143,7 +148,11 @@ class BackupManager(private val db: AppDatabase) {
                             goalValue = o.optInt("goalValue", 1),
                             negative = o.optBoolean("negative", false),
                             category = o.optString("category", ""),
-                            reminderMinutes = o.optInt("reminderMinutes", -1)
+                            reminderMinutes = o.optInt("reminderMinutes", -1),
+                            unit = o.optString("unit", ""),
+                            timeOfDay = o.optInt("timeOfDay", 0),
+                            startEpochDay = o.optLong("startEpochDay", 0L),
+                            endEpochDay = o.optLong("endEpochDay", 0L)
                         )
                     )
                     idMap[o.getLong("id")] = newId
@@ -160,7 +169,8 @@ class BackupManager(private val db: AppDatabase) {
                             skipped = o.optBoolean("skipped", false),
                             note = o.optString("note", ""),
                             mood = o.optInt("mood", 0),
-                            photoPath = if (photoName.isNotEmpty()) extracted[photoName] else null
+                            photoPath = if (photoName.isNotEmpty()) extracted[photoName] else null,
+                            amount = if (o.has("amount") && !o.isNull("amount")) o.getDouble("amount") else null
                         )
                     )
                 }
@@ -179,7 +189,7 @@ class BackupManager(private val db: AppDatabase) {
 
             val sb = StringBuilder()
             sb.append('\uFEFF')
-            sb.append("습관,날짜,상태,기분(1-5),메모,사진\n")
+            sb.append("습관,날짜,상태,기분(1-5),수치,단위,메모,사진\n")
             for (c in checks) {
                 val h = habits[c.habitId] ?: continue
                 val status = when {
@@ -191,6 +201,8 @@ class BackupManager(private val db: AppDatabase) {
                     .append(LocalDate.ofEpochDay(c.epochDay).toString()).append(',')
                     .append(status).append(',')
                     .append(if (c.mood > 0) c.mood.toString() else "").append(',')
+                    .append(c.amount?.toString() ?: "").append(',')
+                    .append(quote(if (c.amount != null) h.unit else "")).append(',')
                     .append(quote(c.note)).append(',')
                     .append(if (c.photoPath != null) "있음" else "")
                     .append('\n')

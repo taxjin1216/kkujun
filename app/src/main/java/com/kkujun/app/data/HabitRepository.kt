@@ -22,7 +22,11 @@ data class HabitForm(
     val goalValue: Int,
     val negative: Boolean,
     val category: String,
-    val reminderMinutes: Int
+    val reminderMinutes: Int,
+    val unit: String = "",
+    val timeOfDay: Int = 0,
+    val startEpochDay: Long = 0,
+    val endEpochDay: Long = 0
 )
 
 fun Habit.withForm(form: HabitForm): Habit = copy(
@@ -33,7 +37,11 @@ fun Habit.withForm(form: HabitForm): Habit = copy(
     goalValue = form.goalValue,
     negative = form.negative,
     category = form.category,
-    reminderMinutes = form.reminderMinutes
+    reminderMinutes = form.reminderMinutes,
+    unit = form.unit,
+    timeOfDay = form.timeOfDay,
+    startEpochDay = form.startEpochDay,
+    endEpochDay = form.endEpochDay
 )
 
 class HabitRepository(db: AppDatabase) {
@@ -56,7 +64,11 @@ class HabitRepository(db: AppDatabase) {
                 goalValue = form.goalValue,
                 negative = form.negative,
                 category = form.category,
-                reminderMinutes = form.reminderMinutes
+                reminderMinutes = form.reminderMinutes,
+                unit = form.unit,
+                timeOfDay = form.timeOfDay,
+                startEpochDay = form.startEpochDay,
+                endEpochDay = form.endEpochDay
             )
         )
     }
@@ -92,6 +104,9 @@ class HabitRepository(db: AppDatabase) {
      * (이때는 편집 창을 열어야 해요).
      */
     suspend fun quickToggle(habitId: Long, day: Long): Boolean {
+        val habit = dao.getHabits().firstOrNull { it.id == habitId }
+        // 수치 기록 습관은 값을 입력해야 하니 항상 편집 창을 열어요.
+        if (habit != null && habit.unit.isNotEmpty()) return false
         val existing = dao.getCheckIn(habitId, day)
         return when {
             existing == null -> {
@@ -99,7 +114,8 @@ class HabitRepository(db: AppDatabase) {
                 true
             }
             existing.skipped || existing.note.isNotBlank() ||
-                existing.mood != 0 || existing.photoPath != null -> false
+                existing.mood != 0 || existing.photoPath != null ||
+                existing.amount != null -> false
             else -> {
                 dao.deleteCheckIn(habitId, day)
                 true

@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import java.time.LocalDate
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -28,6 +31,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +85,18 @@ fun HabitDialog(
     var negative by remember { mutableStateOf(habit?.negative ?: false) }
     var category by remember { mutableStateOf(habit?.category ?: "") }
     var reminder by remember { mutableIntStateOf(habit?.reminderMinutes ?: -1) }
+    var timeOfDay by remember { mutableIntStateOf(habit?.timeOfDay ?: 0) }
+    var trackNumber by remember { mutableStateOf(habit?.unit?.isNotEmpty() ?: false) }
+    var unit by remember { mutableStateOf(habit?.unit ?: "") }
+    val todayDay = remember { LocalDate.now().toEpochDay() }
+    var usePeriod by remember { mutableStateOf(habit?.let { HabitMath.hasPeriod(it) } ?: false) }
+    var startDay by remember {
+        mutableStateOf(habit?.startEpochDay?.takeIf { it != 0L } ?: todayDay)
+    }
+    var endDay by remember {
+        mutableStateOf(habit?.endEpochDay?.takeIf { it != 0L } ?: (todayDay + 29))
+    }
+    var pickingDate by remember { mutableIntStateOf(0) } // 0 = 없음, 1 = 시작일, 2 = 종료일
     var confirmDelete by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -215,6 +233,76 @@ fun HabitDialog(
                     Switch(checked = negative, onCheckedChange = { negative = it })
                 }
 
+                Text("시간대", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1, 2, 3, 0).forEach { value ->
+                        FilterChip(
+                            selected = timeOfDay == value,
+                            onClick = { timeOfDay = value },
+                            label = {
+                                Text(
+                                    when (value) {
+                                        1 -> "아침"
+                                        2 -> "점심"
+                                        3 -> "저녁"
+                                        else -> "언제든"
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("수치 기록", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "몸무게, 걸음수, 물 양처럼 숫자를 적고 그래프로 봐요",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = trackNumber, onCheckedChange = { trackNumber = it })
+                }
+                if (trackNumber) {
+                    OutlinedTextField(
+                        value = unit,
+                        onValueChange = { if (it.length <= 6) unit = it },
+                        label = { Text("단위 (예: kg, 걸음, ml)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("기간 정하기", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "시험 준비, 약 복용처럼 끝나는 날이 있는 습관이에요",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = usePeriod, onCheckedChange = { usePeriod = it })
+                }
+                if (usePeriod) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { pickingDate = 1 },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("시작 ${LocalDate.ofEpochDay(startDay)}") }
+                        OutlinedButton(
+                            onClick = { pickingDate = 2 },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("종료 ${LocalDate.ofEpochDay(endDay)}") }
+                    }
+                    Text(
+                        "기간이 끝나면 홈의 '종료·예정 습관' 칸으로 옮겨져요. 기록은 그대로 남아요.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 OutlinedTextField(
                     value = category,
                     onValueChange = { if (it.length <= 12) category = it },
@@ -277,7 +365,11 @@ fun HabitDialog(
                             goalValue = if (goalType == Streaks.DAILY) 1 else goalValue,
                             negative = negative,
                             category = category.trim(),
-                            reminderMinutes = reminder
+                            reminderMinutes = reminder,
+                            unit = if (trackNumber) unit.trim().ifEmpty { "회" } else "",
+                            timeOfDay = timeOfDay,
+                            startEpochDay = if (usePeriod) startDay else 0L,
+                            endEpochDay = if (usePeriod) endDay else 0L
                         )
                     )
                 }
@@ -294,6 +386,35 @@ fun HabitDialog(
             }
         }
     )
+
+    if (pickingDate != 0) {
+        val initial = if (pickingDate == 1) startDay else endDay
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initial * 86_400_000L)
+        DatePickerDialog(
+            onDismissRequest = { pickingDate = 0 },
+            confirmButton = {
+                TextButton(onClick = {
+                    val millis = pickerState.selectedDateMillis
+                    if (millis != null) {
+                        val picked = Math.floorDiv(millis, 86_400_000L)
+                        if (pickingDate == 1) {
+                            startDay = picked
+                            if (endDay < picked) endDay = picked
+                        } else {
+                            endDay = picked
+                            if (startDay > picked) startDay = picked
+                        }
+                    }
+                    pickingDate = 0
+                }) { Text("확인") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingDate = 0 }) { Text("취소") }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
 
     if (confirmDelete && onDelete != null) {
         AlertDialog(
@@ -329,6 +450,7 @@ fun CheckInDialog(
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var mood by remember { mutableIntStateOf(existing?.mood ?: 0) }
     var photo by remember { mutableStateOf(existing?.photoPath) }
+    var amountText by remember { mutableStateOf(existing?.amount?.let { formatAmount(it) } ?: "") }
 
     val ink = inkColor()
     val scope = rememberCoroutineScope()
@@ -387,6 +509,21 @@ fun CheckInDialog(
                         "건너뛴 날은 연속 기록을 끊지 않고, 달성률에도 포함되지 않아요.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (habit.unit.isNotEmpty() && !skipped) {
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { text ->
+                            if (text.length <= 10 && text.all { it.isDigit() || it == '.' || it == ',' }) {
+                                amountText = text
+                            }
+                        },
+                        label = { Text("수치 (${habit.unit})") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
 
@@ -470,7 +607,12 @@ fun CheckInDialog(
                         skipped = skipped,
                         note = note.trim(),
                         mood = mood,
-                        photoPath = photo
+                        photoPath = photo,
+                        amount = if (habit.unit.isNotEmpty() && !skipped) {
+                            amountText.replace(',', '.').toDoubleOrNull()
+                        } else {
+                            null
+                        }
                     )
                 )
             }) { Text("저장") }

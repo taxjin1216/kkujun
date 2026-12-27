@@ -74,8 +74,9 @@ private fun summarize(
         val checks = byHabit[habit.id].orEmpty()
         val done = checks.count { !it.skipped && it.epochDay <= lastDay }
         val skipped = checks.count { it.skipped && it.epochDay <= lastDay }
-        val from = maxOf(monthStart, habit.createdEpochDay)
-        val days = if (lastDay >= from) (lastDay - from + 1).toInt() else 0
+        val from = maxOf(monthStart, habit.createdEpochDay, habit.startEpochDay)
+        val habitLast = if (habit.endEpochDay != 0L) minOf(lastDay, habit.endEpochDay) else lastDay
+        val days = if (habitLast >= from) (habitLast - from + 1).toInt() else 0
         val base = when (habit.goalType) {
             Streaks.WEEKLY ->
                 if (days == 0) 0 else maxOf(1, (habit.goalValue * days / 7.0).roundToInt())

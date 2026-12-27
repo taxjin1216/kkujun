@@ -2,7 +2,12 @@
 
 package com.kkujun.app.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,7 +74,8 @@ fun DetailScreen(
         checkIns
             .filter {
                 YearMonth.from(LocalDate.ofEpochDay(it.epochDay)) == month &&
-                    (it.note.isNotBlank() || it.mood != 0 || it.photoPath != null)
+                    (it.note.isNotBlank() || it.mood != 0 || it.photoPath != null ||
+                        it.amount != null)
             }
             .sortedByDescending { it.epochDay }
     }
@@ -81,6 +87,15 @@ fun DetailScreen(
             if (habit.category.isNotBlank()) append(" · ").append(habit.category)
             if (habit.reminderMinutes >= 0) {
                 append(" · ⏰ ").append(HabitMath.timeText(habit.reminderMinutes))
+            }
+            if (habit.timeOfDay != 0) {
+                append(" · ").append(HabitMath.timeOfDayLabel(habit.timeOfDay).substringAfter(' '))
+            }
+            if (habit.unit.isNotEmpty()) append(" · 수치(${habit.unit})")
+            if (HabitMath.hasPeriod(habit)) {
+                val s = if (habit.startEpochDay != 0L) LocalDate.ofEpochDay(habit.startEpochDay).toString() else ""
+                val e = if (habit.endEpochDay != 0L) LocalDate.ofEpochDay(habit.endEpochDay).toString() else ""
+                append(" · ").append(s).append(" ~ ").append(e)
             }
         }
     }
@@ -130,6 +145,17 @@ fun DetailScreen(
                     StatBox("현재 연속", "${current}${unit}", Modifier.weight(1f))
                     StatBox("최고 연속", "${best}${unit}", Modifier.weight(1f))
                     StatBox("총 달성", "${done.size}회", Modifier.weight(1f))
+                }
+            }
+
+            if (habit.unit.isNotEmpty()) {
+                item {
+                    AmountCard(
+                        habit = habit,
+                        checkIns = checkIns,
+                        month = month,
+                        color = color
+                    )
                 }
             }
 
@@ -209,7 +235,11 @@ fun DetailScreen(
                 }
             } else {
                 items(records, key = { it.id }) { record ->
-                    RecordCard(record = record, onClick = { onDay(record.epochDay) })
+                    RecordCard(
+                        record = record,
+                        unit = habit.unit,
+                        onClick = { onDay(record.epochDay) }
+                    )
                 }
             }
         }
@@ -350,7 +380,7 @@ private fun DayCell(
 }
 
 @Composable
-private fun RecordCard(record: CheckIn, onClick: () -> Unit) {
+private fun RecordCard(record: CheckIn, unit: String, onClick: () -> Unit) {
     PixelCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -375,6 +405,14 @@ private fun RecordCard(record: CheckIn, onClick: () -> Unit) {
                     Text(MoodEmojis[record.mood - 1], fontSize = 22.sp)
                 }
             }
+            val amount = record.amount
+            if (amount != null) {
+                Text(
+                    "${formatAmount(amount)} $unit",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             if (record.note.isNotBlank()) {
                 Text(record.note, style = MaterialTheme.typography.bodyMedium)
             }
@@ -393,6 +431,133 @@ private fun RecordCard(record: CheckIn, onClick: () -> Unit) {
                     )
                 }
             }
+        }
+    }
+}
+
+/** 수치 기록 습관: 선택한 달의 값을 선 그래프와 요약으로 보여줘요. */
+@Composable
+private fun AmountCard(
+    habit: Habit,
+    checkIns: List<CheckIn>,
+    month: YearMonth,
+    color: Color
+) {
+    val points = remember(checkIns, month) {
+        checkIns
+            .filter {
+                it.amount != null && !it.skipped &&
+                    YearMonth.from(LocalDate.ofEpochDay(it.epochDay)) == month
+            }
+            .sortedBy { it.epochDay }
+            .map { Pair(LocalDate.ofEpochDay(it.epochDay).dayOfMonth, it.amount ?: 0.0) }
+    }
+    PixelCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                "${month.monthValue}월 수치 기록 (${habit.unit})",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.size(8.dp))
+            if (points.isEmpty()) {
+                Text(
+                    "이 달에는 기록한 수치가 없어요. 달력에서 날짜를 눌러 입력해 보세요.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val values = points.map { it.second }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AmountStat("최근", formatAmount(values.last()), Modifier.weight(1f))
+                    AmountStat("평균", formatAmount(values.average()), Modifier.weight(1f))
+                    AmountStat("최저", formatAmount(values.min()), Modifier.weight(1f))
+                    AmountStat("최고", formatAmount(values.max()), Modifier.weight(1f))
+                }
+                Spacer(Modifier.size(8.dp))
+                AmountChart(
+                    points = points,
+                    daysInMonth = month.lengthOfMonth(),
+                    color = color
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AmountStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun AmountChart(points: List<Pair<Int, Double>>, daysInMonth: Int, color: Color) {
+    val grid = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
+    val ink = inkColor()
+    val values = points.map { it.second }
+    val minV = values.min()
+    val maxV = values.max()
+    val pad = if (maxV - minV < 1e-9) 1.0 else (maxV - minV) * 0.15
+    val lo = minV - pad
+    val hi = maxV + pad
+
+    Column {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(140.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            for (i in 0..2) {
+                val y = h * i / 2f
+                drawLine(grid, Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
+            }
+            fun xOf(day: Int): Float =
+                if (daysInMonth <= 1) w / 2f else w * (day - 1) / (daysInMonth - 1).toFloat()
+            fun yOf(v: Double): Float = (h * (1.0 - (v - lo) / (hi - lo))).toFloat()
+
+            val path = Path()
+            points.forEachIndexed { index, point ->
+                val x = xOf(point.first)
+                val y = yOf(point.second)
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            if (points.size > 1) {
+                drawPath(path, color, style = Stroke(width = 3.dp.toPx()))
+            }
+            points.forEach { point ->
+                val center = Offset(xOf(point.first), yOf(point.second))
+                drawCircle(ink, radius = 5.dp.toPx(), center = center)
+                drawCircle(color, radius = 3.dp.toPx(), center = center)
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                "1일",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "${formatAmount(lo)} ~ ${formatAmount(hi)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "${daysInMonth}일",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

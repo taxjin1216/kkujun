@@ -36,7 +36,15 @@ data class Habit(
     /** 비어 있으면 카테고리 없음 */
     @ColumnInfo(defaultValue = "''") val category: String = "",
     /** 알림 시각(자정부터 몇 분째인지). -1이면 알림 없음 */
-    @ColumnInfo(defaultValue = "-1") val reminderMinutes: Int = -1
+    @ColumnInfo(defaultValue = "-1") val reminderMinutes: Int = -1,
+    /** 비어 있으면 일반 습관, 값이 있으면 "수치 기록" 습관(예: kg, 걸음, ml) */
+    @ColumnInfo(defaultValue = "''") val unit: String = "",
+    /** 0 = 언제든, 1 = 아침, 2 = 점심, 3 = 저녁 */
+    @ColumnInfo(defaultValue = "0") val timeOfDay: Int = 0,
+    /** 기간 습관의 시작일(0이면 제한 없음) */
+    @ColumnInfo(defaultValue = "0") val startEpochDay: Long = 0,
+    /** 기간 습관의 종료일(0이면 제한 없음) */
+    @ColumnInfo(defaultValue = "0") val endEpochDay: Long = 0
 )
 
 /** 하루치 체크인 기록. 습관 + 날짜 조합은 하나만 존재해요. */
@@ -61,7 +69,9 @@ data class CheckIn(
     val note: String = "",
     /** 0 = 기록 안 함, 1~5 = 기분 */
     val mood: Int = 0,
-    val photoPath: String? = null
+    val photoPath: String? = null,
+    /** 수치 기록 습관의 그날 값 (없으면 null) */
+    val amount: Double? = null
 )
 
 @Dao
@@ -110,7 +120,17 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [Habit::class, CheckIn::class], version = 2, exportSchema = false)
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE habits ADD COLUMN unit TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE habits ADD COLUMN timeOfDay INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE habits ADD COLUMN startEpochDay INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE habits ADD COLUMN endEpochDay INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE check_ins ADD COLUMN amount REAL")
+    }
+}
+
+@Database(entities = [Habit::class, CheckIn::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): HabitDao
 
@@ -125,7 +145,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "kkujun.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

@@ -149,6 +149,12 @@ fun KkujunApp(vm: MainViewModel = viewModel()) {
                     NavigationBarItem(
                         selected = tab == 2,
                         onClick = { tab = 2 },
+                        icon = { Text("📝", fontSize = 20.sp) },
+                        label = { Text("기록") }
+                    )
+                    NavigationBarItem(
+                        selected = tab == 3,
+                        onClick = { tab = 3 },
                         icon = { Text("⚙️", fontSize = 20.sp) },
                         label = { Text("설정") }
                     )
@@ -185,6 +191,12 @@ fun KkujunApp(vm: MainViewModel = viewModel()) {
                     checkIns = checkIns,
                     today = today,
                     contentPadding = padding
+                )
+                2 -> JournalScreen(
+                    habits = habits,
+                    checkIns = checkIns,
+                    contentPadding = padding,
+                    onOpen = { habit, day -> editor = EditorTarget(habit, day) }
                 )
                 else -> SettingsScreen(
                     contentPadding = padding,
