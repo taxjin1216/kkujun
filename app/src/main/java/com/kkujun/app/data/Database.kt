@@ -86,6 +86,22 @@ interface HabitDao {
     @Query("SELECT * FROM habits WHERE archived = 0 ORDER BY sortOrder, id")
     suspend fun getHabits(): List<Habit>
 
+    /** 보관한 습관까지 모두 (백업·CSV용) */
+    @Query("SELECT * FROM habits ORDER BY sortOrder, id")
+    suspend fun getAllHabits(): List<Habit>
+
+    @Query("SELECT * FROM habits WHERE archived = 1 ORDER BY sortOrder, id")
+    fun observeArchivedHabits(): Flow<List<Habit>>
+
+    @Query("UPDATE habits SET archived = 1 WHERE id = :id")
+    suspend fun archiveHabit(id: Long)
+
+    @Query("UPDATE habits SET archived = 0, sortOrder = :sortOrder WHERE id = :id")
+    suspend fun restoreHabit(id: Long, sortOrder: Int)
+
+    @Query("UPDATE habits SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun setSortOrder(id: Long, sortOrder: Int)
+
     @Insert
     suspend fun insertHabit(habit: Habit): Long
 

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -41,14 +42,21 @@ import com.kkujun.app.util.HabitMath
 
 private data class HomeRow(val habit: Habit, val status: Int, val subtitle: String)
 
+/** 홈 위에 띄우는 백업 안내. days = 기준일로부터 지난 날수, never = 백업한 적 없음 */
+data class BackupNag(val days: Int, val never: Boolean)
+
 @Composable
 fun HomeScreen(
     habits: List<Habit>,
     checkIns: List<CheckIn>,
     today: Long,
     contentPadding: PaddingValues,
+    backupNag: BackupNag?,
     onOpen: (Habit) -> Unit,
-    onToggle: (Habit) -> Unit
+    onToggle: (Habit) -> Unit,
+    onBackupOpen: () -> Unit,
+    onBackupLater: () -> Unit,
+    onReorder: () -> Unit
 ) {
     val rows = remember(habits, checkIns, today) {
         val byHabit = checkIns.groupBy { it.habitId }
@@ -114,6 +122,12 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+            }
+        }
+
+        if (backupNag != null) {
+            item(key = "backup-nag") {
+                BackupNagCard(backupNag, onOpen = onBackupOpen, onLater = onBackupLater)
             }
         }
 
@@ -199,6 +213,45 @@ fun HomeScreen(
                         onToggle = { onToggle(row.habit) }
                     )
                 }
+            }
+        }
+
+        if (habits.size >= 2) {
+            item(key = "reorder") {
+                TextButton(onClick = onReorder) { Text("↕ 순서 바꾸기") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupNagCard(nag: BackupNag, onOpen: () -> Unit, onLater: () -> Unit) {
+    PixelCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                if (nag.never) "💾 아직 백업한 적이 없어요" else "💾 백업한 지 ${nag.days}일이 지났어요",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                if (nag.never) {
+                    "앱을 쓴 지 ${nag.days}일이 됐어요. 기록을 잃지 않게 백업 파일을 저장해 두세요."
+                } else {
+                    "그동안 쌓인 기록을 안전하게 보관해 두세요."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onLater) { Text("나중에") }
+                Button(onClick = onOpen) { Text("지금 백업하기") }
             }
         }
     }

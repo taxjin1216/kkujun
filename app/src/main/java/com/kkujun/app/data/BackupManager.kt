@@ -17,6 +17,17 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
+/** 복원 전 보여주는 백업 파일 요약 (exportedAtMillis가 0이면 저장한 날짜를 모르는 예전 백업) */
+data class BackupPreview(
+    val habitCount: Int,
+    val archivedCount: Int,
+    val checkInCount: Int,
+    val photoCount: Int,
+    val exportedAtMillis: Long,
+    val currentHabitCount: Int,
+    val currentCheckInCount: Int
+)
+
 /**
  * 백업 파일(zip) 저장·복원과 CSV 내보내기.
  * 백업 zip 안에는 data.json(습관·기록)과 photos 폴더(첨부 사진)가 들어 있어요.
@@ -26,7 +37,7 @@ class BackupManager(private val db: AppDatabase) {
 
     suspend fun exportBackup(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
         try {
-            val habits = dao.getHabits()
+            val habits = dao.getAllHabits() // 보관한 습관도 포함
             val checkIns = dao.getAllCheckIns()
 
             val habitArray = JSONArray()
@@ -39,6 +50,7 @@ class BackupManager(private val db: AppDatabase) {
                         .put("colorIndex", h.colorIndex)
                         .put("createdEpochDay", h.createdEpochDay)
                         .put("sortOrder", h.sortOrder)
+                        .put("archived", h.archived)
                         .put("goalType", h.goalType)
                         .put("goalValue", h.goalValue)
                         .put("negative", h.negative)
@@ -71,7 +83,8 @@ class BackupManager(private val db: AppDatabase) {
 
             val root = JSONObject()
                 .put("app", "kkujun")
-                .put("version", 4)
+                .put("version", 5)
+                .put("exportedAt", System.currentTimeMillis())
                 .put("habits", habitArray)
                 .put("checkIns", checkArray)
 
@@ -96,6 +109,49 @@ class BackupManager(private val db: AppDatabase) {
             true
         } catch (e: Exception) {
             false
+        }
+    }
+
+    /**
+     * 복원하기 전에 백업 파일 안을 훑어봐요. 아무것도 바꾸지 않아요.
+     * 꾸준 백업 파일이 아니거나 읽을 수 없으면 null.
+     */
+    suspend fun preview(context: Context, uri: Uri): BackupPreview? = withContext(Dispatchers.IO) {
+        try {
+            var jsonText: String? = null
+            var photoCount = 0
+            val input = context.contentResolver.openInputStream(uri)
+                ?: return@withContext null
+            ZipInputStream(BufferedInputStream(input)).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (entry.name == "data.json") {
+                        jsonText = zip.readBytes().toString(Charsets.UTF_8)
+                    } else if (entry.name.startsWith("photos/") && !entry.isDirectory) {
+                        photoCount++
+                    }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                }
+            }
+            val root = JSONObject(jsonText ?: return@withContext null)
+            if (root.optString("app") != "kkujun") return@withContext null
+            val habitArray = root.getJSONArray("habits")
+            var archived = 0
+            for (i in 0 until habitArray.length()) {
+                if (habitArray.getJSONObject(i).optBoolean("archived", false)) archived++
+            }
+            BackupPreview(
+                habitCount = habitArray.length(),
+                archivedCount = archived,
+                checkInCount = root.getJSONArray("checkIns").length(),
+                photoCount = photoCount,
+                exportedAtMillis = root.optLong("exportedAt", 0L),
+                currentHabitCount = dao.getAllHabits().size,
+                currentCheckInCount = dao.getAllCheckIns().size
+            )
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -145,6 +201,7 @@ class BackupManager(private val db: AppDatabase) {
                             emoji = o.optString("emoji", "✅"),
                             colorIndex = o.optInt("colorIndex", 0),
                             createdEpochDay = o.optLong("createdEpochDay", LocalDate.now().toEpochDay()),
+                            archived = o.optBoolean("archived", false),
                             sortOrder = o.optInt("sortOrder", i),
                             goalType = o.optInt("goalType", 0),
                             goalValue = o.optInt("goalValue", 1),
@@ -188,7 +245,7 @@ class BackupManager(private val db: AppDatabase) {
     /** 엑셀에서 바로 열 수 있는 CSV (한글이 깨지지 않도록 UTF-8 BOM 포함) */
     suspend fun exportCsv(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
         try {
-            val habits = dao.getHabits().associateBy { it.id }
+            val habits = dao.getAllHabits().associateBy { it.id }
             val checks = dao.getAllCheckIns().sortedWith(compareBy({ it.epochDay }, { it.habitId }))
 
             val sb = StringBuilder()

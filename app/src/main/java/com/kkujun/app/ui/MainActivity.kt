@@ -10,7 +10,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,7 +40,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kkujun.app.data.BackupPreview
 import com.kkujun.app.data.Habit
+import com.kkujun.app.data.formatBackupTime
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
@@ -63,6 +67,8 @@ fun KkujunApp(vm: MainViewModel = viewModel()) {
     val context = LocalContext.current
     val habitsOrNull by vm.habits.collectAsState()
     val checkIns by vm.checkIns.collectAsState()
+    val archived by vm.archivedHabits.collectAsState()
+    val backupInfo by vm.backupInfo.collectAsState()
 
     var today by remember { mutableLongStateOf(LocalDate.now().toEpochDay()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -70,6 +76,10 @@ fun KkujunApp(vm: MainViewModel = viewModel()) {
     var habitDialog by remember { mutableStateOf<HabitDialogState?>(null) }
     var editor by remember { mutableStateOf<EditorTarget?>(null) }
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    var restorePreview by remember { mutableStateOf<BackupPreview?>(null) }
+    var restoreChecked by remember { mutableStateOf(false) }
+    // 0 = 없음, 1 = 순서 바꾸기, 2 = 보관함
+    var subScreen by rememberSaveable { mutableIntStateOf(0) }
 
     fun toast(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -88,7 +98,18 @@ fun KkujunApp(vm: MainViewModel = viewModel()) {
     val backupPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) pendingRestore = uri
+        if (uri != null) {
+            pendingRestore = uri
+            restorePreview = null
+            restoreChecked = false
+            // 복원하기 전에 파일 안을 먼저 살펴봐요 (아무것도 바꾸지 않아요)
+            vm.previewBackup(uri) { preview ->
+                if (pendingRestore == uri) {
+                    restorePreview = preview
+                    restoreChecked = true
+                }
+            }
+        }
     }
     val csvSaver = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
@@ -116,10 +137,25 @@ fun KkujunApp(vm: MainViewModel = viewModel()) {
         return
     }
 
+    // 보관한 습관의 기록은 통계·기록 모아보기에서 빠져요 (삭제되는 건 아니에요)
+    val activeCheckIns = remember(habits, checkIns) {
+        val ids = habits.map { it.id }.toSet()
+        checkIns.filter { it.habitId in ids }
+    }
+    val backupNag = if (backupInfo.shouldNag(today)) {
+        BackupNag(
+            days = backupInfo.daysSince(today),
+            never = backupInfo.lastBackupMillis == 0L
+        )
+    } else {
+        null
+    }
+
     val detailHabit = detailId?.let { id -> habits.firstOrNull { it.id == id } }
     val categories = habits.map { it.category }.filter { it.isNotBlank() }.distinct()
 
     BackHandler(enabled = detailHabit != null) { detailId = null }
+    BackHandler(enabled = detailHabit == null && subScreen != 0) { subScreen = 0 }
 
     if (detailHabit != null) {
         DetailScreen(
@@ -129,6 +165,22 @@ fun KkujunApp(vm: MainViewModel = viewModel()) {
             onBack = { detailId = null },
             onEdit = { habitDialog = HabitDialogState(detailHabit) },
             onDay = { day -> editor = EditorTarget(detailHabit, day) }
+        )
+    } else if (subScreen == 1) {
+        ReorderScreen(
+            habits = habits,
+            onBack = { subScreen = 0 },
+            onMove = { id, up, sameTime -> vm.moveHabit(id, up, sameTime) }
+        )
+    } else if (subScreen == 2) {
+        ArchiveScreen(
+            archived = archived,
+            onBack = { subScreen = 0 },
+            onRestore = { habit ->
+                vm.restoreHabit(habit.id)
+                toast("'${habit.name}' 습관을 복원했어요")
+            },
+            onDelete = { habit -> vm.deleteHabit(habit.id) }
         )
     } else {
         Scaffold(
@@ -176,30 +228,38 @@ fun KkujunApp(vm: MainViewModel = viewModel()) {
             when (tab) {
                 0 -> HomeScreen(
                     habits = habits,
-                    checkIns = checkIns,
+                    checkIns = activeCheckIns,
                     today = today,
                     contentPadding = padding,
+                    backupNag = backupNag,
                     onOpen = { habit -> detailId = habit.id },
                     onToggle = { habit ->
                         vm.quickToggle(habit.id, today) {
                             editor = EditorTarget(habit, today)
                         }
-                    }
+                    },
+                    onBackupOpen = { tab = 3 },
+                    onBackupLater = { vm.snoozeBackupBanner(today) },
+                    onReorder = { subScreen = 1 }
                 )
                 1 -> StatsScreen(
                     habits = habits,
-                    checkIns = checkIns,
+                    checkIns = activeCheckIns,
                     today = today,
                     contentPadding = padding
                 )
                 2 -> JournalScreen(
                     habits = habits,
-                    checkIns = checkIns,
+                    checkIns = activeCheckIns,
                     contentPadding = padding,
                     onOpen = { habit, day -> editor = EditorTarget(habit, day) }
                 )
                 else -> SettingsScreen(
                     contentPadding = padding,
+                    backupInfo = backupInfo,
+                    archivedCount = archived.size,
+                    onOpenReorder = { subScreen = 1 },
+                    onOpenArchive = { subScreen = 2 },
                     onExportBackup = { backupSaver.launch("kkujun-backup-${LocalDate.now()}.zip") },
                     onImportBackup = { backupPicker.launch(arrayOf("*/*")) },
                     onExportCsv = { csvSaver.launch("kkujun-checkins-${LocalDate.now()}.csv") }
@@ -230,6 +290,16 @@ fun KkujunApp(vm: MainViewModel = viewModel()) {
                     detailId = null
                 }
             },
+            onArchive = if (target == null) {
+                null
+            } else {
+                {
+                    vm.archiveHabit(target.id)
+                    habitDialog = null
+                    detailId = null
+                    toast("보관했어요. 설정 > 보관함에서 되돌릴 수 있어요")
+                }
+            },
             onDismiss = { habitDialog = null }
         )
     }
@@ -257,21 +327,58 @@ fun KkujunApp(vm: MainViewModel = viewModel()) {
     }
 
     pendingRestore?.let { uri ->
+        val preview = restorePreview
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
-            title = { Text("백업에서 복원할까요?") },
-            text = { Text("지금 앱에 있는 모든 습관과 기록이 지워지고, 백업 파일의 내용으로 바뀌어요.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingRestore = null
-                    detailId = null
-                    vm.importBackup(uri) { ok ->
-                        toast(if (ok) "복원했어요" else "복원에 실패했어요. 기존 기록은 그대로예요")
+            title = {
+                Text(
+                    if (restoreChecked && preview == null) "복원할 수 없는 파일이에요"
+                    else "백업에서 복원할까요?"
+                )
+            },
+            text = {
+                if (!restoreChecked) {
+                    Text("백업 파일을 확인하는 중이에요…")
+                } else if (preview == null) {
+                    Text("꾸준에서 저장한 백업 파일(zip)이 아니거나 파일이 손상됐어요. 지금 기록은 그대로예요.")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("백업 파일에 들어 있는 내용", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "· 습관 ${preview.habitCount}개" +
+                                if (preview.archivedCount > 0) " (보관 중 ${preview.archivedCount}개 포함)" else ""
+                        )
+                        Text("· 체크인 기록 ${preview.checkInCount}개")
+                        Text("· 사진 ${preview.photoCount}장")
+                        if (preview.exportedAtMillis > 0L) {
+                            Text("· 저장한 날짜: ${formatBackupTime(preview.exportedAtMillis)}")
+                        }
+                        Text(
+                            "지금 앱에는 습관 ${preview.currentHabitCount}개, 체크인 기록 " +
+                                "${preview.currentCheckInCount}개가 있어요. 복원하면 지금 내용은 모두 지워지고 " +
+                                "위 내용으로 바뀌어요.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                }) { Text("복원") }
+                }
+            },
+            confirmButton = {
+                if (preview != null) {
+                    TextButton(onClick = {
+                        pendingRestore = null
+                        detailId = null
+                        subScreen = 0
+                        vm.importBackup(uri) { ok ->
+                            toast(if (ok) "복원했어요" else "복원에 실패했어요. 기존 기록은 그대로예요")
+                        }
+                    }) { Text("복원") }
+                }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRestore = null }) { Text("취소") }
+                TextButton(onClick = { pendingRestore = null }) {
+                    Text(if (restoreChecked && preview == null) "닫기" else "취소")
+                }
             }
         )
     }

@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -48,12 +49,47 @@ fun Habit.withForm(form: HabitForm): Habit = copy(
     targetAtMost = form.targetAtMost
 )
 
-class HabitRepository(db: AppDatabase) {
+class HabitRepository(private val db: AppDatabase) {
     private val dao = db.dao()
 
     fun observeHabits(): Flow<List<Habit>> = dao.observeHabits()
 
     fun observeCheckIns(): Flow<List<CheckIn>> = dao.observeCheckIns()
+
+    fun observeArchivedHabits(): Flow<List<Habit>> = dao.observeArchivedHabits()
+
+    /** 보관: 기록은 그대로 두고 홈·위젯·알림·통계에서만 빠져요. */
+    suspend fun archiveHabit(id: Long) = dao.archiveHabit(id)
+
+    /** 보관 해제: 홈 목록의 맨 아래로 돌아와요. */
+    suspend fun restoreHabit(id: Long) {
+        val nextOrder = (dao.getHabits().maxOfOrNull { it.sortOrder } ?: -1) + 1
+        dao.restoreHabit(id, nextOrder)
+    }
+
+    /**
+     * 습관을 한 칸 위/아래로 옮겨요.
+     * sameTimeOfDay가 true면 같은 시간대(아침·점심·저녁·언제든) 습관과만 자리를 바꿔요.
+     * 순서 값이 겹쳐 있어도 안전하도록 옮긴 뒤 0, 1, 2... 로 다시 매겨요.
+     */
+    suspend fun moveHabit(id: Long, up: Boolean, sameTimeOfDay: Boolean) {
+        val all = dao.getHabits().toMutableList()
+        val index = all.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val me = all[index]
+        val candidates = if (up) (index - 1 downTo 0) else (index + 1 until all.size)
+        val neighbor = candidates.firstOrNull {
+            !sameTimeOfDay || all[it].timeOfDay == me.timeOfDay
+        } ?: return
+        val tmp = all[index]
+        all[index] = all[neighbor]
+        all[neighbor] = tmp
+        db.withTransaction {
+            all.forEachIndexed { order, habit ->
+                if (habit.sortOrder != order) dao.setSortOrder(habit.id, order)
+            }
+        }
+    }
 
     suspend fun addHabit(form: HabitForm, today: Long): Long {
         val nextOrder = (dao.getHabits().maxOfOrNull { it.sortOrder } ?: -1) + 1

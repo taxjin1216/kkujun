@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import java.time.LocalDate
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -72,6 +73,7 @@ fun HabitDialog(
     categories: List<String>,
     onSave: (HabitForm) -> Unit,
     onDelete: (() -> Unit)?,
+    onArchive: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -104,6 +106,16 @@ fun HabitDialog(
     }
     var pickingDate by remember { mutableIntStateOf(0) } // 0 = 없음, 1 = 시작일, 2 = 종료일
     var confirmDelete by remember { mutableStateOf(false) }
+    var advancedOpen by remember { mutableStateOf(false) }
+
+    // 접어 둔 "고급 설정" 안에서 켜져 있는 항목들 (접힌 상태에서도 알려줘요)
+    val advancedOn = buildList {
+        if (negative) add("끊기")
+        if (timeOfDay != 0) add("시간대")
+        if (trackNumber) add("수치 기록")
+        if (usePeriod) add("기간")
+        if (category.isNotBlank()) add("카테고리")
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -229,138 +241,6 @@ fun HabitDialog(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("끊고 싶은 습관", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "안 한 날(참은 날)을 체크해요",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = negative, onCheckedChange = { negative = it })
-                }
-
-                Text("시간대", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1, 2, 3, 0).forEach { value ->
-                        FilterChip(
-                            selected = timeOfDay == value,
-                            onClick = { timeOfDay = value },
-                            label = {
-                                Text(
-                                    when (value) {
-                                        1 -> "아침"
-                                        2 -> "점심"
-                                        3 -> "저녁"
-                                        else -> "언제든"
-                                    }
-                                )
-                            }
-                        )
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("수치 기록", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "몸무게, 걸음수, 물 양처럼 숫자를 적고 그래프로 봐요",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = trackNumber, onCheckedChange = { trackNumber = it })
-                }
-                if (trackNumber) {
-                    OutlinedTextField(
-                        value = unit,
-                        onValueChange = { if (it.length <= 6) unit = it },
-                        label = { Text("단위 (예: kg, 걸음, ml)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = targetText,
-                        onValueChange = { text ->
-                            if (text.length <= 10 && text.all { it.isDigit() || it == '.' || it == ',' }) {
-                                targetText = text
-                            }
-                        },
-                        label = { Text("목표값 (선택)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (targetText.isNotBlank()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = targetAtMost == 0,
-                                onClick = { targetAtMost = 0 },
-                                label = { Text("이상이면 달성") }
-                            )
-                            FilterChip(
-                                selected = targetAtMost == 1,
-                                onClick = { targetAtMost = 1 },
-                                label = { Text("이하면 달성") }
-                            )
-                        }
-                        Text(
-                            "목표에 못 미친 기록은 값은 남지만 완료로 치지 않아요.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("기간 정하기", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "시험 준비, 약 복용처럼 끝나는 날이 있는 습관이에요",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = usePeriod, onCheckedChange = { usePeriod = it })
-                }
-                if (usePeriod) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { pickingDate = 1 },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("시작 ${LocalDate.ofEpochDay(startDay)}") }
-                        OutlinedButton(
-                            onClick = { pickingDate = 2 },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("종료 ${LocalDate.ofEpochDay(endDay)}") }
-                    }
-                    Text(
-                        "기간이 끝나면 홈의 '종료·예정 습관' 칸으로 옮겨져요. 기록은 그대로 남아요.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                OutlinedTextField(
-                    value = category,
-                    onValueChange = { if (it.length <= 12) category = it },
-                    label = { Text("카테고리 (선택)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (categories.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(categories) { existing ->
-                            FilterChip(
-                                selected = category == existing,
-                                onClick = { category = if (category == existing) "" else existing },
-                                label = { Text(existing) }
-                            )
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
                         Text("알림", style = MaterialTheme.typography.bodyLarge)
                         Text(
                             if (reminder >= 0) {
@@ -385,6 +265,174 @@ fun HabitDialog(
                                 reminder = -1
                             }
                         }
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { advancedOpen = !advancedOpen }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (advancedOn.isEmpty()) "고급 설정" else "고급 설정 · ${advancedOn.size}개 적용 중",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            if (advancedOn.isEmpty()) {
+                                "끊기 · 시간대 · 수치 기록 · 기간 · 카테고리"
+                            } else {
+                                advancedOn.joinToString(" · ")
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(if (advancedOpen) "▲" else "▼")
+                }
+                if (advancedOpen) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("끊고 싶은 습관", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "안 한 날(참은 날)을 체크해요",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = negative, onCheckedChange = { negative = it })
+                    }
+
+                    Text("시간대", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(1, 2, 3, 0).forEach { value ->
+                            FilterChip(
+                                selected = timeOfDay == value,
+                                onClick = { timeOfDay = value },
+                                label = {
+                                    Text(
+                                        when (value) {
+                                            1 -> "아침"
+                                            2 -> "점심"
+                                            3 -> "저녁"
+                                            else -> "언제든"
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("수치 기록", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "몸무게, 걸음수, 물 양처럼 숫자를 적고 그래프로 봐요",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = trackNumber, onCheckedChange = { trackNumber = it })
+                    }
+                    if (trackNumber) {
+                        OutlinedTextField(
+                            value = unit,
+                            onValueChange = { if (it.length <= 6) unit = it },
+                            label = { Text("단위 (예: kg, 걸음, ml)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = targetText,
+                            onValueChange = { text ->
+                                if (text.length <= 10 && text.all { it.isDigit() || it == '.' || it == ',' }) {
+                                    targetText = text
+                                }
+                            },
+                            label = { Text("목표값 (선택)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (targetText.isNotBlank()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = targetAtMost == 0,
+                                    onClick = { targetAtMost = 0 },
+                                    label = { Text("이상이면 달성") }
+                                )
+                                FilterChip(
+                                    selected = targetAtMost == 1,
+                                    onClick = { targetAtMost = 1 },
+                                    label = { Text("이하면 달성") }
+                                )
+                            }
+                            Text(
+                                "목표에 못 미친 기록은 값은 남지만 완료로 치지 않아요.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("기간 정하기", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "시험 준비, 약 복용처럼 끝나는 날이 있는 습관이에요",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = usePeriod, onCheckedChange = { usePeriod = it })
+                    }
+                    if (usePeriod) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { pickingDate = 1 },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("시작 ${LocalDate.ofEpochDay(startDay)}") }
+                            OutlinedButton(
+                                onClick = { pickingDate = 2 },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("종료 ${LocalDate.ofEpochDay(endDay)}") }
+                        }
+                        Text(
+                            "기간이 끝나면 홈의 '종료·예정 습관' 칸으로 옮겨져요. 기록은 그대로 남아요.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = { if (it.length <= 12) category = it },
+                        label = { Text("카테고리 (선택)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (categories.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(categories) { existing ->
+                                FilterChip(
+                                    selected = category == existing,
+                                    onClick = { category = if (category == existing) "" else existing },
+                                    label = { Text(existing) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (onArchive != null) {
+                    OutlinedButton(onClick = onArchive, modifier = Modifier.fillMaxWidth()) {
+                        Text("보관하기")
+                    }
+                    Text(
+                        "홈·위젯·알림·통계에서 빠지고 기록은 그대로 남아요. 설정 > 보관함에서 되돌릴 수 있어요.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
