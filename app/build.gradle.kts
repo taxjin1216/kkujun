@@ -13,8 +13,9 @@ android {
         applicationId = "com.kkujun.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // 빌드 번호는 GitHub에서 빌드할 때마다 자동으로 커져요. 버전(1.5 등)은 기능을 크게 바꿀 때 올려요.
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionName = "1.5"
     }
 
     // 빌드할 때마다 서명이 바뀌지 않도록 고정된 키로 서명해요 (덮어쓰기 설치 가능)

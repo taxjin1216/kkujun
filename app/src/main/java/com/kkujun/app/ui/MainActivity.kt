@@ -24,6 +24,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -83,6 +84,15 @@ fun KkujunApp(vm: MainViewModel = viewModel()) {
 
     fun toast(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    // 업데이트 직후 한 번만 버전을 알려줘요.
+    val updateNotice by vm.updateNotice.collectAsState()
+    LaunchedEffect(updateNotice) {
+        updateNotice?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            vm.clearUpdateNotice()
+        }
     }
 
     // 백업·복원·CSV는 파일 선택 화면을 거쳐요.

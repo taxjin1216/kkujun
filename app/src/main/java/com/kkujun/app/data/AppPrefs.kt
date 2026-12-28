@@ -65,6 +65,13 @@ class AppPrefs(context: Context) {
         prefs.edit().putLong(KEY_LAST_BACKUP, millis).putLong(KEY_SNOOZE_UNTIL, 0L).apply()
     }
 
+    /** 마지막으로 실행했을 때의 빌드 번호 (업데이트 직후인지 알아보는 용도). 처음이면 0 */
+    fun lastSeenBuild(): Int = prefs.getInt(KEY_LAST_BUILD, 0)
+
+    fun setLastSeenBuild(code: Int) {
+        prefs.edit().putInt(KEY_LAST_BUILD, code).apply()
+    }
+
     fun setSnoozeUntil(epochDay: Long) {
         prefs.edit().putLong(KEY_SNOOZE_UNTIL, epochDay).apply()
     }
@@ -73,5 +80,6 @@ class AppPrefs(context: Context) {
         const val KEY_LAST_BACKUP = "lastBackupMillis"
         const val KEY_FIRST_RUN = "firstRunEpochDay"
         const val KEY_SNOOZE_UNTIL = "backupSnoozeUntil"
+        const val KEY_LAST_BUILD = "lastSeenBuild"
     }
 }

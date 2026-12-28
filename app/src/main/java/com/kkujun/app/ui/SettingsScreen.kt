@@ -12,11 +12,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kkujun.app.data.BackupInfo
+import com.kkujun.app.data.VersionHistory
 import com.kkujun.app.data.formatBackupTime
+import com.kkujun.app.data.readAppVersion
 
 @Composable
 fun SettingsScreen(
@@ -29,6 +33,9 @@ fun SettingsScreen(
     onOpenReorder: () -> Unit,
     onOpenArchive: () -> Unit
 ) {
+    val context = LocalContext.current
+    val version = remember { readAppVersion(context) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -134,6 +141,43 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+
+        item {
+            PixelCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("버전 정보", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "꾸준 v${version.name} (빌드 ${version.code})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (version.updatedAtMillis > 0L) {
+                        Text(
+                            "설치·업데이트: ${formatBackupTime(version.updatedAtMillis)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    VersionHistory.forEach { note ->
+                        Text(
+                            "v${note.version} · ${note.date}",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        note.notes.forEach { line ->
+                            Text(
+                                "· $line",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }

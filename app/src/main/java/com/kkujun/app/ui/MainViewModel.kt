@@ -10,6 +10,7 @@ import com.kkujun.app.data.AppDatabase
 import com.kkujun.app.data.AppPrefs
 import com.kkujun.app.data.BackupInfo
 import com.kkujun.app.data.BackupPreview
+import com.kkujun.app.data.readAppVersion
 import com.kkujun.app.data.BackupManager
 import com.kkujun.app.data.CheckIn
 import com.kkujun.app.data.Habit
@@ -36,9 +37,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 마지막 백업 날짜 등 (설정 화면 표시와 홈 안내 배너에 써요) */
     val backupInfo: StateFlow<BackupInfo> = _backupInfo
 
+    private val _updateNotice = MutableStateFlow<String?>(null)
+    /** 앱이 업데이트된 직후 한 번 보여줄 안내 문구 */
+    val updateNotice: StateFlow<String?> = _updateNotice
+
     init {
         prefs.ensureFirstRun(LocalDate.now().toEpochDay())
         _backupInfo.value = prefs.read()
+
+        val version = readAppVersion(appContext)
+        val seen = prefs.lastSeenBuild()
+        if (seen != 0 && seen != version.code) {
+            _updateNotice.value = "꾸준 v${version.name} (빌드 ${version.code})로 업데이트됐어요"
+        }
+        prefs.setLastSeenBuild(version.code)
+    }
+
+    fun clearUpdateNotice() {
+        _updateNotice.value = null
     }
 
     /** 아직 DB를 읽지 못했으면 null */

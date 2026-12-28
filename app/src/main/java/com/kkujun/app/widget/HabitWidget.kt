@@ -2,6 +2,8 @@ package com.kkujun.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +42,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.kkujun.app.data.AppDatabase
+import com.kkujun.app.data.CheckIn
+import com.kkujun.app.data.Habit
 import com.kkujun.app.data.HabitRepository
 import com.kkujun.app.ui.HabitColors
 import com.kkujun.app.ui.MainActivity
@@ -63,34 +67,44 @@ private const val MaxRows = 8
 
 private val HabitIdKey = ActionParameters.Key<Long>("habitId")
 
+private fun buildRows(habits: List<Habit>, checkIns: List<CheckIn>, today: Long): List<WidgetItem> {
+    val byHabit = checkIns.groupBy { it.habitId }
+    return habits.filter { HabitMath.isActive(it, today) }.map { habit ->
+        val checks = byHabit[habit.id].orEmpty()
+        val (done, skipped) = HabitMath.split(HabitMath.counted(habit, checks))
+        WidgetItem(
+            id = habit.id,
+            emoji = habit.emoji,
+            name = habit.name,
+            status = when {
+                today in done -> 1
+                today in skipped -> 2
+                else -> 0
+            },
+            streak = HabitMath.streak(habit, checks, today),
+            unit = HabitMath.streakUnit(habit),
+            colorIndex = habit.colorIndex,
+            needsApp = habit.unit.isNotEmpty()
+        )
+    }
+}
+
 class HabitWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val dao = AppDatabase.get(context).dao()
-        val today = LocalDate.now().toEpochDay()
-        val habits = dao.getHabits().filter { HabitMath.isActive(it, today) }
-        val byHabit = dao.getAllCheckIns().groupBy { it.habitId }
+        // 처음 그릴 때 빈 화면이 깜빡이지 않도록 지금 값을 먼저 읽어 둬요.
+        val firstHabits = dao.getHabits()
+        val firstChecks = dao.getAllCheckIns()
+        val habitsFlow = dao.observeHabits()
+        val checksFlow = dao.observeCheckIns()
 
-        val rows = habits.map { habit ->
-            val checks = byHabit[habit.id].orEmpty()
-            val (done, skipped) = HabitMath.split(HabitMath.counted(habit, checks))
-            WidgetItem(
-                id = habit.id,
-                emoji = habit.emoji,
-                name = habit.name,
-                status = when {
-                    today in done -> 1
-                    today in skipped -> 2
-                    else -> 0
-                },
-                streak = HabitMath.streak(habit, checks, today),
-                unit = HabitMath.streakUnit(habit),
-                colorIndex = habit.colorIndex,
-                needsApp = habit.unit.isNotEmpty()
-            )
+        provideContent {
+            // 앱이나 위젯에서 기록이 바뀌면 이 값이 바로 바뀌어서 위젯도 다시 그려져요.
+            val habits by habitsFlow.collectAsState(initial = firstHabits)
+            val checks by checksFlow.collectAsState(initial = firstChecks)
+            WidgetContent(buildRows(habits, checks, LocalDate.now().toEpochDay()))
         }
-
-        provideContent { WidgetContent(rows) }
     }
 }
 
