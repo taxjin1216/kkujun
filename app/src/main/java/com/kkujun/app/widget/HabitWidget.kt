@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -63,7 +64,7 @@ private data class WidgetItem(
     val needsApp: Boolean
 )
 
-private const val MaxRows = 8
+private const val MaxRows = 6
 
 private val HabitIdKey = ActionParameters.Key<Long>("habitId")
 
@@ -127,128 +128,207 @@ class ToggleHabitAction : ActionCallback {
     }
 }
 
+// 앱과 같은 도트 스타일 색 (낮 / 밤)
+private val Paper = ColorProvider(day = Color(0xFFF3EEE3), night = Color(0xFF15151E))
+private val CardBg = ColorProvider(day = Color(0xFFFFFCF5), night = Color(0xFF1F1F2B))
+private val Ink = ColorProvider(day = Color(0xFF23232F), night = Color(0xFFB8B5CC))
+private val SubText = ColorProvider(day = Color(0xFF5B5B6B), night = Color(0xFFB8B5CC))
+private val Primary = ColorProvider(day = Color(0xFF2FAE6E), night = Color(0xFF5BE39B))
+private val OnAccent = ColorProvider(day = Color(0xFF23232F), night = Color(0xFF23232F))
+
 @Composable
 private fun WidgetContent(rows: List<WidgetItem>) {
-    val widgetBg = ColorProvider(day = Color(0xFFF3EEE3), night = Color(0xFF1F1F2B))
-    val textColor = ColorProvider(day = Color(0xFF23232F), night = Color(0xFFEDEAF5))
-    val subColor = ColorProvider(day = Color(0xFF5B5B6B), night = Color(0xFFB8B5CC))
-
     val doneCount = rows.count { it.status == 1 }
 
-    Column(
+    // 바깥 테두리 (잉크색 3dp)
+    Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(widgetBg)
-            .cornerRadius(6.dp)
-            .padding(12.dp)
+            .background(Ink)
+            .cornerRadius(8.dp)
+            .padding(3.dp)
     ) {
-        Row(
+        Column(
             modifier = GlanceModifier
-                .fillMaxWidth()
-                .clickable(actionStartActivity(Intent(LocalContext.current, MainActivity::class.java))),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .background(Paper)
+                .cornerRadius(6.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
-            Text(
-                text = "오늘의 습관",
-                style = TextStyle(
-                    color = textColor,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                modifier = GlanceModifier.defaultWeight()
-            )
-            Text(
-                text = "$doneCount/${rows.size}",
-                style = TextStyle(color = subColor, fontSize = 13.sp)
-            )
-        }
-
-        Spacer(modifier = GlanceModifier.height(6.dp))
-
-        if (rows.isEmpty()) {
-            Text(
-                text = "앱에서 습관을 추가해 주세요",
-                style = TextStyle(color = subColor, fontSize = 13.sp)
-            )
-        } else {
-            // 목록(LazyColumn) 안의 클릭은 일부 기기에서 반응하지 않아서 일반 세로 배치로 그려요.
-            Column(modifier = GlanceModifier.defaultWeight()) {
-                rows.take(MaxRows).forEach { item ->
-                    HabitRow(item, textColor, subColor)
+            Row(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .clickable(actionStartActivity(Intent(LocalContext.current, MainActivity::class.java))),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "오늘의 습관",
+                    style = TextStyle(color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                    modifier = GlanceModifier.defaultWeight()
+                )
+                // 달성 개수 배지
+                Box(
+                    modifier = GlanceModifier
+                        .background(Ink)
+                        .cornerRadius(3.dp)
+                        .padding(2.dp)
+                ) {
+                    Box(
+                        modifier = GlanceModifier
+                            .background(if (rows.isNotEmpty() && doneCount == rows.size) Primary else CardBg)
+                            .cornerRadius(2.dp)
+                            .padding(horizontal = 7.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "$doneCount/${rows.size}",
+                            style = TextStyle(
+                                color = if (rows.isNotEmpty() && doneCount == rows.size) OnAccent else Ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
                 }
-                if (rows.size > MaxRows) {
-                    Text(
-                        text = "+${rows.size - MaxRows}개 더 있어요 (앱에서 확인)",
-                        style = TextStyle(color = subColor, fontSize = 12.sp)
-                    )
+            }
+
+            Spacer(modifier = GlanceModifier.height(6.dp))
+
+            if (rows.isEmpty()) {
+                Text(
+                    text = "앱에서 습관을 추가해 주세요",
+                    style = TextStyle(color = SubText, fontSize = 13.sp)
+                )
+            } else {
+                // 목록(LazyColumn) 안의 클릭은 일부 기기에서 반응하지 않아서 일반 세로 배치로 그려요.
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    rows.take(MaxRows).forEach { item ->
+                        HabitRow(item)
+                        Spacer(modifier = GlanceModifier.height(5.dp))
+                    }
+                    if (rows.size > MaxRows) {
+                        Text(
+                            text = "+${rows.size - MaxRows}개 더 있어요 (앱에서 확인)",
+                            style = TextStyle(color = SubText, fontSize = 12.sp)
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-@Composable
-private fun HabitRow(item: WidgetItem, textColor: ColorProvider, subColor: ColorProvider) {
-    val accent = HabitColors[item.colorIndex.coerceIn(0, HabitColors.lastIndex)]
-    val boxColor = if (item.status == 1) {
-        ColorProvider(day = accent, night = accent)
-    } else {
-        ColorProvider(day = Color(0xFFDDD5C4), night = Color(0xFF3B3B52))
-    }
-    val symbol = when (item.status) {
-        1 -> "✓"
-        2 -> "–"
-        else -> ""
-    }
-    val symbolColor = if (item.status == 1) {
-        ColorProvider(day = Color(0xFF23232F), night = Color(0xFF23232F))
-    } else {
-        subColor
-    }
+private fun subtitleOf(item: WidgetItem): String = when {
+    item.needsApp && item.status == 0 -> "눌러서 수치 기록"
+    item.status == 2 -> "건너뜀"
+    item.streak > 0 -> "🔥 ${item.streak}${item.unit} 연속"
+    item.status == 1 -> "완료!"
+    else -> "오늘 시작해 봐요"
+}
 
-    Row(
+/** 앱의 카드처럼 두꺼운 테두리 + 아래쪽이 더 두꺼운 "눌린 블록" 느낌의 한 줄 */
+@Composable
+private fun HabitRow(item: WidgetItem) {
+    val accent = HabitColors[item.colorIndex.coerceIn(0, HabitColors.lastIndex)]
+    val tileDay = lerp(Color(0xFFFFFCF5), accent, 0.45f)
+    val tileNight = lerp(Color(0xFF1F1F2B), accent, 0.45f)
+    val tile = ColorProvider(day = tileDay, night = tileNight)
+    val accentProvider = ColorProvider(day = accent, night = accent)
+    val openApp = actionStartActivity(Intent(LocalContext.current, MainActivity::class.java))
+
+    Box(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .background(Ink)
+            .cornerRadius(4.dp)
+            .padding(start = 2.dp, top = 2.dp, end = 2.dp, bottom = 4.dp)
     ) {
-        Text(
-            text = "${item.emoji} ${item.name}",
-            style = TextStyle(color = textColor, fontSize = 14.sp),
-            maxLines = 1,
-            modifier = GlanceModifier.defaultWeight()
-        )
-        if (item.streak > 0) {
-            Text(
-                text = "🔥${item.streak}${item.unit}",
-                style = TextStyle(color = subColor, fontSize = 12.sp)
-            )
-        }
-        Spacer(modifier = GlanceModifier.width(8.dp))
-        Box(
+        Row(
             modifier = GlanceModifier
-                .size(34.dp)
-                .cornerRadius(3.dp)
-                .background(boxColor)
-                .clickable(
-                    if (item.needsApp) {
-                        actionStartActivity(Intent(LocalContext.current, MainActivity::class.java))
-                    } else {
-                        actionRunCallback<ToggleHabitAction>(
-                            actionParametersOf(HabitIdKey to item.id)
-                        )
-                    }
-                ),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .background(CardBg)
+                .cornerRadius(2.dp)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = symbol,
-                style = TextStyle(
-                    color = symbolColor,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
+            // 이모지 아이콘
+            Box(
+                modifier = GlanceModifier
+                    .size(28.dp)
+                    .background(Ink)
+                    .cornerRadius(3.dp)
+                    .padding(2.dp)
+                    .clickable(openApp)
+            ) {
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxSize()
+                        .background(tile)
+                        .cornerRadius(2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = item.emoji, style = TextStyle(fontSize = 14.sp))
+                }
+            }
+
+            Spacer(modifier = GlanceModifier.width(8.dp))
+
+            Column(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .clickable(openApp)
+            ) {
+                Text(
+                    text = item.name,
+                    style = TextStyle(color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1
                 )
-            )
+                Text(
+                    text = subtitleOf(item),
+                    style = TextStyle(color = SubText, fontSize = 11.sp),
+                    maxLines = 1
+                )
+            }
+
+            Spacer(modifier = GlanceModifier.width(6.dp))
+
+            // 체크 칸
+            Box(
+                modifier = GlanceModifier
+                    .size(34.dp)
+                    .background(Ink)
+                    .cornerRadius(3.dp)
+                    .padding(2.dp)
+                    .clickable(
+                        if (item.needsApp) {
+                            openApp
+                        } else {
+                            actionRunCallback<ToggleHabitAction>(
+                                actionParametersOf(HabitIdKey to item.id)
+                            )
+                        }
+                    )
+            ) {
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxSize()
+                        .background(if (item.status == 1) accentProvider else Paper)
+                        .cornerRadius(2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = when (item.status) {
+                            1 -> "✓"
+                            2 -> "–"
+                            else -> ""
+                        },
+                        style = TextStyle(
+                            color = if (item.status == 1) OnAccent else SubText,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+            }
         }
     }
 }

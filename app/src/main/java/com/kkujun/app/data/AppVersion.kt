@@ -30,6 +30,10 @@ data class VersionNote(val version: String, val date: String, val notes: List<St
 
 val VersionHistory = listOf(
     VersionNote(
+        "1.6", "2026-12-28",
+        listOf("위젯 디자인을 앱과 같은 도트 스타일로 변경 (아이콘 타일, 두꺼운 테두리, 연속일수 표시)")
+    ),
+    VersionNote(
         "1.5", "2026-12-28",
         listOf(
             "마지막 백업 날짜 표시, 30일이 지나면 홈에 백업 안내",
